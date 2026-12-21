@@ -1,0 +1,9 @@
+# Base configuration consumed by RoboTwin/script/eval_policy.py.
+# online_evaluation/robotwin2/eval.sh supplies run-specific overrides.
+policy_name: online_evaluation.robotwin2
+task_name: null
+task_config: null
+ckpt_setting: null
+seed: 0
+instruction_type: seen
+fast_eval_no_inner_render: true

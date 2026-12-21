@@ -1,0 +1,83 @@
+model:
+  grid_size: 20
+  future_steps: 15
+  decoder_type: sparse_factorized
+  knn_k: 16
+  flow_timesteps: 100
+  use_motion_weighted_loss: true
+  motion_weight_tau: 0.005
+  motion_weight_temp: 5.0
+  motion_weight_gamma: 1.0
+  motion_weight_static_floor: 0.05
+  input_height: 224
+  input_width: 224
+  text_max_length: 58
+  image_pad_value: 0.5
+  query_uv_format: source_pixels
+  checkpoint_activations: true
+  dropout: 0.1
+  use_percentile_normalization: true
+  sparse_decoder:
+    hidden_dim: 512
+    point_encoder_layers: 6
+    decoder_layers: 8
+    num_attention_heads: 8
+    mlp_ratio: 4
+    decoder_spatial_attention: serialized_flash
+    decoder_serialized_patch_size: 32
+    decoder_serialized_orders: [z, z-trans]
+    decoder_serialized_depth: 16
+    decoder_serialized_shift_windows: true
+  florence:
+    model_name_or_path: microsoft/Florence-2-large
+    freeze_backbone: true
+    gradient_checkpointing: false
+    lora_rank: 0
+
+train:
+  output_dir: train_logs/scene_trajectory_denoiser/robotwin2_florence2
+  device: cuda
+  batch_size: 32
+  num_workers: 4
+  pin_memory: true
+  lr: 1.0e-4
+  lr_scheduler: cosine_with_warmup
+  lr_warmup_steps: 1000
+  min_lr: 1.0e-5
+  weight_decay: 5.0e-3
+  clip_grad_norm: 1.0
+  mixed_precision: true
+  train_iters: 60000
+  train_log_every: 100
+  train_eval_every: 1000
+  train_eval_loss_batches: 200
+  train_eval_generation_batches: 2
+  save_every_iters: 2000
+  val_every_iters: 2000
+  val_loss_batches: 200
+  val_num_inference_steps: 10
+  val_generation_batches: 8
+  guidance_scale: 1.0
+  use_percentile_normalization: true
+  normalization_stats_path: stats/robotwin2_scene_trajectory_normalization_stats.json
+  normalization_chunk_size: 512
+  wandb:
+    enabled: true
+    project: 3d-vla
+    name: scene-trajectory-florence2-robotwin2
+    mode: online
+    tags:
+      - robotwin2
+      - scene_trajectory_denoiser
+      - florence2
+
+data:
+  train_zarr: data/zarr_datasets/robotwin2_motion_zarr/train_rechunked8.zarr
+  val_zarr: data/zarr_datasets/robotwin2_motion_zarr/val_rechunked8.zarr
+  instructions_path: instructions/robotwin2/instructions_full.json
+  train_instructions_path: instructions/robotwin2/instructions_full.json
+  val_instructions_path: instructions/robotwin2/instructions_full.json
+  instruction_id_key: instr_id
+  mem_limit_gb: 16.0
+  traj_3d_xyz_is_delta: true
+  chunk_size: 8

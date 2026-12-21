@@ -1,0 +1,179 @@
+diff --git a/envs/_base_task.py b/envs/_base_task.py
+index 982e6ec..f1d708b 100644
+--- a/envs/_base_task.py
++++ b/envs/_base_task.py
+@@ -68,6 +68,7 @@ class Base_Task(gym.Env):
+         self.save_data = kwags.get("save_data", False)
+         self.dual_arm = kwags.get("dual_arm", True)
+         self.eval_mode = kwags.get("eval_mode", False)
++        self.fast_eval_no_inner_render = kwags.get("fast_eval_no_inner_render", False)
+ 
+         self.need_topp = True  # TODO
+ 
+@@ -1652,7 +1653,8 @@ class Base_Task(gym.Env):
+                 now_right_id += 1
+ 
+             self.scene.step()
+-            self._update_render()
++            if not self.fast_eval_no_inner_render or self.render_freq:
++                self._update_render()
+                 
+             if self.check_success():
+                 self.eval_success = True
+diff --git a/envs/robot/planner.py b/envs/robot/planner.py
+index 21ae432..8ee827f 100644
+--- a/envs/robot/planner.py
++++ b/envs/robot/planner.py
+@@ -1,6 +1,7 @@
+ import mplib.planner
+ import mplib
+ import numpy as np
++import os
+ import pdb
+ import traceback
+ import numpy as np
+@@ -79,7 +80,8 @@ try:
+             )
+ 
+             self.motion_gen = MotionGen(motion_gen_config)
+-            self.motion_gen.warmup()
++            if os.environ.get("ROBOTWIN_CUROBO_WARMUP", "0") == "1":
++                self.motion_gen.warmup()
+             motion_gen_config = MotionGenConfig.load_from_robot_config(
+                 self.yml_path,
+                 world_config,
+@@ -88,7 +90,8 @@ try:
+                 num_graph_seeds=1,
+             )
+             self.motion_gen_batch = MotionGen(motion_gen_config)
+-            self.motion_gen_batch.warmup(batch=CONFIGS.ROTATE_NUM)
++            if os.environ.get("ROBOTWIN_CUROBO_WARMUP", "0") == "1":
++                self.motion_gen_batch.warmup(batch=CONFIGS.ROTATE_NUM)
+ 
+         def plan_path(
+             self,
+diff --git a/script/eval_policy.py b/script/eval_policy.py
+index eded198..809ec7f 100644
+--- a/script/eval_policy.py
++++ b/script/eval_policy.py
+@@ -81,6 +81,9 @@ def main(usr_args):
+     args['task_name'] = task_name
+     args["task_config"] = task_config
+     args["ckpt_setting"] = ckpt_setting
++    for key in ("eval_video_log", "fast_eval_no_inner_render"):
++        if key in usr_args:
++            args[key] = bool(usr_args[key])
+ 
+     embodiment_type = args.get("embodiment")
+     embodiment_config_path = os.path.join(CONFIGS_PATH, "_embodiment_config.yml")
+@@ -159,7 +162,7 @@ def main(usr_args):
+ 
+     st_seed = 100000 * (1 + seed)
+     suc_nums = []
+-    test_num = 100
++    test_num = int(usr_args.get("test_num", 100))
+     topk = 1
+ 
+     model = get_model(usr_args)
+diff --git a/task_config/_camera_config.yml b/task_config/_camera_config.yml
+index fc83ec6..e97e162 100644
+--- a/task_config/_camera_config.yml
++++ b/task_config/_camera_config.yml
+@@ -13,6 +13,11 @@ D435:
+   w: 320
+   h: 240
+ 
++VLA_SQUARE_224:
++  fovy: 48.0859
++  w: 224
++  h: 224
++
+ Large_D435:
+   fovy: 37
+   w: 640
+diff --git a/task_config/geomvla_clean.yml b/task_config/geomvla_clean.yml
+new file mode 100644
+index 0000000..795b80b
+--- /dev/null
++++ b/task_config/geomvla_clean.yml
+@@ -0,0 +1,37 @@
++# if you want to modify the config, please check the following tutorial first:
++# https://robotwin-platform.github.io/doc/usage/configurations.html
++render_freq: 0
++episode_num: 50
++use_seed: false
++save_freq: 15
++embodiment: [aloha-agilex]
++language_num: 100
++domain_randomization:
++  random_background: false
++  cluttered_table: false
++  clean_background_rate: 1.0
++  random_head_camera_dis: 0
++  random_table_height: 0.0
++  random_light: false
++  crazy_random_light_rate: 0.0
++camera:
++  head_camera_type: VLA_SQUARE_224
++  wrist_camera_type: VLA_SQUARE_224
++  collect_head_camera: true
++  collect_wrist_camera: true
++data_type:
++  rgb: true
++  third_view: false
++  depth: true
++  pointcloud: false
++  observer: false
++  endpose: true
++  qpos: true
++  mesh_segmentation: false
++  actor_segmentation: false
++pcd_down_sample_num: 1024
++pcd_crop: true
++save_path: ./data
++clear_cache_freq: 5
++collect_data: true
++eval_video_log: false
+diff --git a/task_config/geomvla_randomized.yml b/task_config/geomvla_randomized.yml
+new file mode 100644
+index 0000000..51b7401
+--- /dev/null
++++ b/task_config/geomvla_randomized.yml
+@@ -0,0 +1,37 @@
++# if you want to modify the config, please check the following tutorial first:
++# https://robotwin-platform.github.io/doc/usage/configurations.html
++render_freq: 0
++episode_num: 50
++use_seed: false
++save_freq: 15
++embodiment: [aloha-agilex]
++language_num: 100
++domain_randomization:
++  random_background: true
++  cluttered_table: true
++  clean_background_rate: 0.02
++  random_head_camera_dis: 0
++  random_table_height: 0.03
++  random_light: true
++  crazy_random_light_rate: 0.02
++camera:
++  head_camera_type: VLA_SQUARE_224
++  wrist_camera_type: VLA_SQUARE_224
++  collect_head_camera: true
++  collect_wrist_camera: true
++data_type:
++  rgb: true
++  third_view: false
++  depth: true
++  pointcloud: false
++  observer: false
++  endpose: true
++  qpos: true
++  mesh_segmentation: false
++  actor_segmentation: false
++pcd_down_sample_num: 1024
++pcd_crop: true
++save_path: ./data
++clear_cache_freq: 5
++collect_data: true
++eval_video_log: false
